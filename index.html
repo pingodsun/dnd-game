@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>龙与地下城 · 暗黑远征</title>
+<link href="https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0806;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'MedievalSharp', 'Microsoft YaHei', serif;
+  }
+  #gameCanvas { display: block; touch-action: none; }
+
+  /* ── D&D风格通用面板 ── */
+  .dnd-panel {
+    position: fixed; inset: 0;
+    background: rgba(5,3,1,0.92);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 100; color: #d4a855;
+  }
+  .dnd-panel h1 {
+    font-size: 2.6em; color: #d4a855;
+    text-shadow: 0 0 30px rgba(212,168,85,0.6), 0 2px 4px #000;
+    margin-bottom: 6px; letter-spacing: 6px;
+  }
+  .dnd-panel .subtitle {
+    font-size: 0.95em; color: #8b7340; margin-bottom: 24px;
+    letter-spacing: 2px;
+  }
+  .dnd-panel p {
+    font-size: 0.95em; color: #a08050; text-align: center;
+    line-height: 1.9; padding: 0 24px; margin-bottom: 20px;
+  }
+
+  /* 石质按钮 */
+  .stone-btn {
+    background: linear-gradient(180deg, #5c4a2a 0%, #3a2e1a 50%, #2a1f10 100%);
+    color: #d4a855; border: 2px solid #8b6914;
+    padding: 14px 44px; font-size: 1.15em; font-family: inherit;
+    border-radius: 6px; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.1);
+    transition: transform 0.1s; letter-spacing: 3px;
+    text-shadow: 0 1px 3px #000;
+  }
+  .stone-btn:active { transform: scale(0.96); }
+  .stone-btn.secondary {
+    background: linear-gradient(180deg, #3a3a3a 0%, #222 50%, #111 100%);
+    border-color: #555; color: #aaa; font-size: 0.95em; padding: 10px 30px;
+  }
+
+  /* 死亡分数 */
+  #deathScore {
+    font-size: 1.2em; color: #c0392b; margin-bottom: 6px;
+    text-shadow: 0 0 10px rgba(192,57,43,0.5);
+  }
+
+  /* 关卡选择 */
+  #levelSelect {
+    display: none; position: fixed; inset: 0;
+    background: rgba(5,3,1,0.95);
+    flex-direction: column; align-items: center;
+    justify-content: center; z-index: 110; color: #d4a855;
+    overflow-y: auto; padding: 20px;
+  }
+  #levelSelect h2 {
+    font-size: 1.8em; margin-bottom: 20px; letter-spacing: 4px;
+    text-shadow: 0 0 20px rgba(212,168,85,0.4);
+  }
+  .level-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 14px; max-width: 360px; width: 90%;
+  }
+  .level-card {
+    background: linear-gradient(180deg, #2a2010 0%, #1a1208 100%);
+    border: 2px solid #5c4a2a; border-radius: 8px;
+    padding: 16px 10px; text-align: center;
+    cursor: pointer; transition: all 0.2s; min-height: 90px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .level-card:hover { border-color: #d4a855; transform: translateY(-2px); }
+  .level-card.locked { opacity: 0.35; cursor: not-allowed; border-color: #333; }
+  .level-card.cleared { border-color: #4caf50; }
+  .level-card .lvl-num { font-size: 1.6em; color: #d4a855; }
+  .level-card .lvl-name { font-size: 0.75em; color: #8b7340; margin-top: 4px; }
+  .level-card.locked .lvl-num { color: #555; }
+  .level-card .stars { font-size: 0.9em; margin-top: 4px; color: #ffd700; }
+  #backToMenu { margin-top: 20px; }
+
+  /* 设置面板 */
+  #settingsPanel {
+    position: fixed; inset: 0;
+    background: rgba(5,3,1,0.95);
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 200; color: #d4a855;
+  }
+  #settingsPanel h2 { font-size: 1.5em; margin-bottom: 24px; letter-spacing: 4px; }
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 70%; max-width: 300px; margin-bottom: 18px; font-size: 14px;
+  }
+  .setting-row label { color: #a08050; }
+  .toggle-btn {
+    width: 52px; height: 28px; border-radius: 14px;
+    background: #2a1f10; border: 2px solid #5c4a2a;
+    position: relative; cursor: pointer; transition: all 0.2s;
+  }
+  .toggle-btn.on { background: #3a2e1a; border-color: #d4a855; }
+  .toggle-btn::after {
+    content: ''; position: absolute; top: 2px; left: 2px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #8b7340; transition: left 0.2s;
+  }
+  .toggle-btn.on::after { left: 26px; background: #d4a855; }
+  #closeSettings {
+    margin-top: 24px; background: linear-gradient(180deg, #3a3a3a, #222);
+    color: #aaa; border: 2px solid #555; padding: 10px 30px;
+    font-size: 1em; font-family: inherit; border-radius: 6px; cursor: pointer;
+  }
+
+  /* 关卡完成弹窗 */
+  #levelComplete {
+    display: none; position: fixed; inset: 0;
+    background: rgba(5,3,1,0.9);
+    flex-direction: column; align-items: center; justify-content: center;
+    z-index: 120; color: #d4a855;
+  }
+  #levelComplete h2 { font-size: 2em; margin-bottom: 10px; letter-spacing: 4px; }
+  #levelComplete .reward { font-size: 1em; color: #a08050; margin-bottom: 20px; text-align: center; line-height: 2; }
+  #levelComplete .btn-group { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<!-- 主菜单 -->
+<div id="mainMenu" class="dnd-panel">
+  <h1>⚔ 暗黑远征 ⚔</h1>
+  <div class="subtitle">— 龙与地下城 —</div>
+  <p>黑暗笼罩了大陆，勇者啊<br>拿起你的武器，踏入地牢深处</p>
+  <button class="stone-btn" id="btnStart">开始远征</button>
+</div>
+
+<!-- 死亡界面 -->
+<div id="deathScreen" class="dnd-panel" style="display:none">
+  <h1 style="color:#c0392b">💀 勇者陨落</h1>
+  <div class="subtitle" style="color:#666">黑暗吞噬了你的灵魂...</div>
+  <div id="deathScore"></div>
+  <button class="stone-btn" id="btnRetry">再次挑战</button>
+  <button class="stone-btn secondary" id="btnDeathMenu" style="margin-top:12px">返回城镇</button>
+</div>
+
+<!-- 关卡选择 -->
+<div id="levelSelect">
+  <h2>🗺 选择远征地</h2>
+  <div class="level-grid" id="levelGrid"></div>
+  <button class="stone-btn secondary" id="backToMenu">返回城镇</button>
+</div>
+
+<!-- 关卡完成 -->
+<div id="levelComplete">
+  <h2>🏆 关卡通过！</h2>
+  <div class="reward" id="rewardText"></div>
+  <div class="btn-group">
+    <button class="stone-btn" id="btnNextLevel">下一关</button>
+    <button class="stone-btn secondary" id="btnLevelMenu">返回城镇</button>
+  </div>
+</div>
+
+<!-- 设置面板 -->
+<div id="settingsPanel">
+  <h2>⚙ 设置</h2>
+  <div class="setting-row">
+    <label>显示摇杆</label>
+    <button class="toggle-btn on" id="toggleJoystick"></button>
+  </div>
+  <div class="setting-row">
+    <label>显示攻击范围</label>
+    <button class="toggle-btn on" id="toggleRange"></button>
+  </div>
+  <div class="setting-row">
+    <label>显示点击目标</label>
+    <button class="toggle-btn on" id="toggleTap"></button>
+  </div>
+  <button class="stone-btn secondary" id="closeSettings">关闭</button>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  兼容 roundRect
+// ═══════════════════════════════════════════
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ═══════════════════════════════════════════
+//  Canvas
+// ═══════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize() {
+  W = canvas.width  = Math.min(window.innerWidth, 500);
+  H = canvas.height = Math.min(window.innerHeight, 900);
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ═══════════════════════════════════════════
+//  设置
+// ═══════════════════════════════════════════
+const settings = { showJoystick: true, showRange: true, showTapTarget: true };
+
+document.getElementById('toggleJoystick').addEventListener('click', function() {
+  settings.showJoystick = !settings.showJoystick; this.classList.toggle('on');
+});
+document.getElementById('toggleRange').addEventListener('click', function() {
+  settings.showRange = !settings.showRange; this.classList.toggle('on');
+});
+document.getElementById('toggleTap').addEventListener('click', function() {
+  settings.showTapTarget = !settings.showTapTarget; this.classList.toggle('on');
+});
+document.getElementById('closeSettings').addEventListener('click', function() {
+  document.getElementById('settingsPanel').style.display = 'none';
+});
+
+// ═══════════════════════════════════════════
+//  关卡系统
+// ═══════════════════════════════════════════
+const LEVELS = [
+  { name: '幽暗洞穴',   waves: 3,  bg: '#0d1117', desc: '入门试炼',     stars: 0, cleared: false },
+  { name: '亡灵墓穴',   waves: 4,  bg: '#120d17', desc: '骷髅横行',     stars: 0, cleared: false },
+  { name: '毒沼泽地',   waves: 5,  bg: '#0d1710', desc: '毒雾弥漫',     stars: 0, cleared: false },
+  { name: '熔岩裂谷',   waves: 6,  bg: '#170d0d', desc: '烈焰焚身',     stars: 0, cleared: false },
+  { name: '冰封废墟',   waves: 7,  bg: '#0d1118', desc: '极寒之地',     stars: 0, cleared: false },
+  { name: '暗影森林',   waves: 8,  bg: '#0a100d', desc: '暗影伺动',     stars: 0, cleared: false },
+  { name: '堕落神殿',   waves: 9,  bg: '#13100d', desc: '诸神黄昏',     stars: 0, cleared: false },
+  { name: '龙之巢穴',   waves: 10, bg: '#171008', desc: '终极挑战',     stars: 0, cleared: false },
+  { name: '深渊之底',   waves: 12, bg: '#0a0508', desc: '无尽深渊',     stars: 0, cleared: false },
+];
+let currentLevel = 0;
+let highestUnlocked = parseInt(localStorage.getItem('dnd_unlock') || '0');
+let savedStars = JSON.parse(localStorage.getItem('dnd_stars') || '[]');
+// 恢复存档
+for (let i = 0; i < savedStars.length && i < LEVELS.length; i++) {
+  LEVELS[i].stars = savedStars[i];
+  LEVELS[i].cleared = savedStars[i] > 0;
+}
+
+function saveProgress() {
+  const stars = LEVELS.map(l => l.stars);
+  localStorage.setItem('dnd_stars', JSON.stringify(stars));
+  localStorage.setItem('dnd_unlock', String(highestUnlocked));
+}
+
+function showLevelSelect() {
+  hideAllPanels();
+  const ls = document.getElementById('levelSelect');
+  ls.style.display = 'flex';
+  const grid = document.getElementById('levelGrid');
+  grid.innerHTML = '';
+  LEVELS.forEach(function(lv, i) {
+    const locked = i > highestUnlocked;
+    const card = document.createElement('div');
+    card.className = 'level-card' + (locked ? ' locked' : '') + (lv.cleared ? ' cleared' : '');
+    const starStr = '★'.repeat(lv.stars) + '☆'.repeat(3 - lv.stars);
+    card.innerHTML = '<div class="lvl-num">' + (i + 1) + '</div>' +
+      '<div class="lvl-name">' + lv.name + '</div>' +
+      (locked ? '<div style="font-size:0.7em;color:#555">🔒</div>' :
+       '<div class="stars">' + starStr + '</div>');
+    if (!locked) {
+      card.addEventListener('click', function() { startLevel(i); });
+    }
+    grid.appendChild(card);
+  });
+}
+
+function hideAllPanels() {
+  document.getElementById('mainMenu').style.display = 'none';
+  document.getElementById('deathScreen').style.display = 'none';
+  document.getElementById('levelSelect').style.display = 'none';
+  document.getElementById('levelComplete').style.display = 'none';
+}
+
+// ═══════════════════════════════════════════
+//  游戏状态
+// ═══════════════════════════════════════════
+let state = 'menu';
+let score = 0, wave = 1, waveTimer = 0, waveKills = 0;
+let spawnTimer = 0;
+let frameCount = 0;
+let floatingTexts = [], particles = [], drops = [], bullets = [], enemies = [];
+let attackTimer = 0;
+let skillTimers = { whirlwind: 0, lightning: 0, meteor: 0 };
+let screenShake = 0;
+let levelWaveCount = 3;
+let totalKillsThisLevel = 0;
+
+// ═══════════════════════════════════════════
+//  装备配置
+// ═══════════════════════════════════════════
+const EQUIP_SLOTS = ['weapon', 'armor', 'ring', 'boots'];
+const EQUIP_NAMES = {
+  weapon: ['木剑','铁剑','钢剑','魔法杖','神圣之剑','屠龙者'],
+  armor:  ['布甲','皮甲','铁甲','魔法袍','龙鳞甲','泰坦铠'],
+  ring:   ['铜戒','银戒','金戒','魔戒','传说戒','永恒戒'],
+  boots:  ['草鞋','布鞋','铁靴','疾风靴','神行靴','虚空靴'],
+};
+const RARITY = [
+  { name:'普通', color:'#aaaaaa', weight:40 },
+  { name:'精良', color:'#4fc3f7', weight:30 },
+  { name:'稀有', color:'#ce93d8', weight:18 },
+  { name:'传说', color:'#ffd700', weight:10 },
+  { name:'史诗', color:'#ff6b35', weight: 2 },
+];
+function pickRarity() {
+  let r = Math.random() * 100, acc = 0;
+  for (let i = 0; i < RARITY.length; i++) { acc += RARITY[i].weight; if (r < acc) return i; }
+  return 0;
+}
+function genEquip() {
+  const slot = EQUIP_SLOTS[Math.floor(Math.random() * EQUIP_SLOTS.length)];
+  const rIdx = pickRarity();
+  const r = RARITY[rIdx];
+  const names = EQUIP_NAMES[slot];
+  const name = names[Math.min(rIdx, names.length - 1)];
+  const bonus = {
+    atk: slot === 'weapon' ? (rIdx + 1) * 4 + Math.floor(Math.random() * 6) : 0,
+    def: slot === 'armor'  ? (rIdx + 1) * 3 + Math.floor(Math.random() * 4) : 0,
+    spd: slot === 'boots'  ? (rIdx + 1) * 0.3 + Math.random() * 0.3 : 0,
+    hp:  slot === 'ring'   ? (rIdx + 1) * 15 + Math.floor(Math.random() * 12) : 0,
+  };
+  return { slot, name, rarity: r.name, rarityIdx: rIdx, color: r.color, bonus };
+}
+
+// ═══════════════════════════════════════════
+//  玩家
+// ═══════════════════════════════════════════
+let player;
+function initPlayer() {
+  player = {
+    x: W / 2, y: H / 2, r: 22,
+    hp: 120, maxHp: 120,
+    atk: 14, def: 3, spd: 2.8,
+    xp: 0, xpNext: 40, level: 1,
+    equip: { weapon: null, armor: null, ring: null, boots: null },
+    vx: 0, vy: 0, atkRange: 180, atkSpeed: 40,
+    invincible: 0, facing: 0,
+  };
+}
+
+// ═══════════════════════════════════════════
+//  敌人类型（8种）
+// ═══════════════════════════════════════════
+const ENEMY_TYPES = [
+  { name:'史莱姆',      r:14, hp:25,  atk:8,  spd:1.0, color:'#4caf50', xp:5,  score:10  },
+  { name:'绿史莱姆',    r:16, hp:40,  atk:12, spd:1.2, color:'#66bb6a', xp:8,  score:15  },
+  { name:'骷髅兵',      r:16, hp:55,  atk:18, spd:1.5, color:'#bdbdbd', xp:12, score:25  },
+  { name:'火焰蝙蝠',    r:13, hp:35,  atk:22, spd:2.4, color:'#ff7043', xp:10, score:22  },
+  { name:'巨型史莱姆',  r:26, hp:120, atk:30, spd:0.7, color:'#2e7d32', xp:25, score:50  },
+  { name:'黑暗骑士',    r:22, hp:180, atk:35, spd:1.1, color:'#7e57c2', xp:35, score:70  },
+  { name:'恶魔',        r:20, hp:250, atk:45, spd:1.6, color:'#d32f2f', xp:50, score:100 },
+  { name:'远古巨龙',    r:34, hp:500, atk:60, spd:0.9, color:'#ff6f00', xp:100,score:200 },
+];
+
+function getWaveDifficulty() {
+  // 难度随关卡+波次双重递增
+  const levelBonus = currentLevel * 0.8;
+  const maxTypeIdx = Math.min(Math.floor((wave - 1 + levelBonus) / 2), ENEMY_TYPES.length - 1);
+  const spawnRate = Math.max(20, 100 - wave * 6 - currentLevel * 4);
+  const perSpawn  = Math.min(1 + Math.floor((wave - 1) / 2) + Math.floor(currentLevel / 3), 5);
+  const hpMult    = 1 + (wave - 1) * 0.3 + currentLevel * 0.4;
+  const atkMult   = 1 + (wave - 1) * 0.2 + currentLevel * 0.3;
+  const spdMult   = 1 + (wave - 1) * 0.05 + currentLevel * 0.03;
+  return { maxTypeIdx, spawnRate, perSpawn, hpMult, atkMult, spdMult };
+}
+
+function spawnEnemy() {
+  const diff = getWaveDifficulty();
+  const pool = ENEMY_TYPES.slice(0, diff.maxTypeIdx + 1);
+  const t = pool[Math.floor(Math.random() * pool.length)];
+  let ex, ey;
+  const side = Math.floor(Math.random() * 4);
+  if (side === 0) { ex = Math.random() * W; ey = -t.r - 10; }
+  else if (side === 1) { ex = W + t.r + 10; ey = Math.random() * H; }
+  else if (side === 2) { ex = Math.random() * W; ey = H + t.r + 10; }
+  else { ex = -t.r - 10; ey = Math.random() * H; }
+  enemies.push({
+    ...t,
+    x: ex, y: ey,
+    maxHp: Math.floor(t.hp * diff.hpMult),
+    hp: Math.floor(t.hp * diff.hpMult),
+    atk: Math.floor(t.atk * diff.atkMult),
+    spd: t.spd * diff.spdMult,
+    angle: 0,
+  });
+}
+
+// ═══════════════════════════════════════════
+//  控制系统
+// ═══════════════════════════════════════════
+const joystick = { active:false, baseX:0, baseY:0, stickX:0, stickY:0, touchId:null, baseR:54, stickR:26, dx:0, dy:0 };
+const tapMove = { active:false, targetX:0, targetY:0 };
+function getJoystickBase() { return { x: 80, y: H - 100 }; }
+
+canvas.addEventListener('touchstart', function(e) {
+  if (state !== 'playing') return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  for (let t of e.changedTouches) {
+    const tx = t.clientX - rect.left, ty = t.clientY - rect.top;
+    const jb = getJoystickBase();
+    if (settings.showJoystick && !joystick.active && Math.hypot(tx - jb.x, ty - jb.y) < joystick.baseR + 30) {
+      joystick.active = true; joystick.touchId = t.identifier;
+      joystick.baseX = jb.x; joystick.baseY = jb.y;
+      joystick.stickX = tx; joystick.stickY = ty;
+      tapMove.active = false;
+    } else if (ty > 70 && ty < H - 70) {
+      tapMove.active = true; tapMove.targetX = tx; tapMove.targetY = ty;
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', function(e) {
+  if (state !== 'playing') return;
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  for (let t of e.changedTouches) {
+    if (t.identifier === joystick.touchId) {
+      let dx = t.clientX - rect.left - joystick.baseX;
+      let dy = t.clientY - rect.top - joystick.baseY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > joystick.baseR) { dx = dx/dist*joystick.baseR; dy = dy/dist*joystick.baseR; }
+      joystick.stickX = joystick.baseX + dx; joystick.stickY = joystick.baseY + dy;
+      joystick.dx = dx / joystick.baseR; joystick.dy = dy / joystick.baseR;
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', function(e) {
+  for (let t of e.changedTouches) {
+    if (t.identifier === joystick.touchId) {
+      joystick.active = false; joystick.touchId = null; joystick.dx = 0; joystick.dy = 0;
+    }
+  }
+});
+
+const keys = {};
+window.addEventListener('keydown', function(e) { keys[e.key] = true; if (e.key === 'Escape') toggleSettings(); });
+window.addEventListener('keyup', function(e) { keys[e.key] = false; });
+
+function toggleSettings() {
+  const sp = document.getElementById('settingsPanel');
+  sp.style.display = sp.style.display === 'flex' ? 'none' : 'flex';
+}
+
+// ═══════════════════════════════════════════
+//  粒子 & 浮动文字
+// ═══════════════════════════════════════════
+function addParticles(x, y, color, count) {
+  count = count || 8;
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 1.5 + Math.random() * 3;
+    particles.push({ x:x, y:y, vx:Math.cos(a)*spd, vy:Math.sin(a)*spd, r:3+Math.random()*3, color:color, life:1 });
+  }
+}
+function addFloat(x, y, text, color) {
+  floatingTexts.push({ x:x, y:y, text:text, color:color||'#d4a855', life:1, vy:-1.5 });
+}
+
+// ═══════════════════════════════════════════
+//  攻击系统
+// ═══════════════════════════════════════════
+function autoAttack() {
+  if (enemies.length === 0) return;
+  let nearest = null, minDist = Infinity;
+  for (let e of enemies) {
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < player.atkRange && d < minDist) { minDist = d; nearest = e; }
+  }
+  if (!nearest) return;
+  const angle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+  player.facing = angle;
+  bullets.push({
+    type:'energy', x:player.x, y:player.y,
+    vx:Math.cos(angle)*7, vy:Math.sin(angle)*7,
+    r:6, life:1, dmg:player.atk, color:'#d4a855',
+  });
+}
+
+function whirlwindAttack() {
+  const tickDmg = Math.floor(player.atk * 0.5);
+  const range = 95;
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (Math.hypot(e.x - player.x, e.y - player.y) < range) {
+      e.hp -= tickDmg;
+      addFloat(e.x, e.y - e.r - 5, '-' + tickDmg, '#00e5ff');
+      if (e.hp <= 0) killEnemy(i);
+    }
+  }
+}
+
+function lightningAttack() {
+  if (enemies.length === 0) return;
+  let target = null, minD = Infinity;
+  for (let e of enemies) {
+    const d = Math.hypot(e.x - player.x, e.y - player.y);
+    if (d < player.atkRange && d < minD) { minD = d; target = e; }
+  }
+  if (!target) return;
+  const hit = []; let cur = target;
+  const chainDmg = Math.floor(player.atk * 0.8);
+  for (let c = 0; c < 4 && cur; c++) {
+    cur.hp -= chainDmg; hit.push({ x:cur.x, y:cur.y });
+    addFloat(cur.x, cur.y - cur.r - 5, '-' + chainDmg, '#ffeb3b');
+    addParticles(cur.x, cur.y, '#ffeb3b', 4);
+    if (cur.hp <= 0) { const idx = enemies.indexOf(cur); if (idx >= 0) killEnemy(idx); }
+    let next = null, nd = 200;
+    for (let e of enemies) {
+      if (hit.some(function(h){ return Math.hypot(h.x - e.x, h.y - e.y) < 5; })) continue;
+      const d = Math.hypot(e.x - cur.x, e.y - cur.y);
+      if (d < nd) { nd = d; next = e; }
+    }
+    cur = next;
+  }
+  if (hit.length > 1) particles.push({ type:'lightning', points:hit, life:0.5 });
+}
+
+function meteorAttack() {
+  if (enemies.length === 0) return;
+  const target = enemies[Math.floor(Math.random() * enemies.length)];
+  const mx = target.x + (Math.random() - 0.5) * 60;
+  const my = target.y + (Math.random() - 0.5) * 60;
+  const aoeR = 70, aoeDmg = Math.floor(player.atk * 1.3);
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    if (Math.hypot(e.x - mx, e.y - my) < aoeR) {
+      e.hp -= aoeDmg;
+      addFloat(e.x, e.y - e.r - 5, '-' + aoeDmg, '#ff5722');
+      if (e.hp <= 0) killEnemy(i);
+    }
+  }
+  particles.push({ type:'meteor', x:mx, y:my, r:aoeR, life:0.8 });
+  addParticles(mx, my, '#ff5722', 16);
+  addParticles(mx, my, '#ff9800', 10);
+  screenShake = 6;
+}
+
+function killEnemy(idx) {
+  const e = enemies[idx];
+  score += e.score * wave;
+  player.xp += e.xp;
+  waveKills++;
+  totalKillsThisLevel++;
+  addParticles(e.x, e.y, e.color, 12);
+  if (Math.random() < 0.35) {
+    drops.push({ x:e.x, y:e.y, equip:genEquip(), r:14, bobTimer:Math.random()*Math.PI*2 });
+  }
+  enemies.splice(idx, 1);
+  checkLevelUp();
+}
+
+// ═══════════════════════════════════════════
+//  装备拾取 & 升级
+// ═══════════════════════════════════════════
+function applyEquip(equip) {
+  const old = player.equip[equip.slot];
+  if (old) { player.atk -= old.bonus.atk||0; player.def -= old.bonus.def||0; player.spd -= old.bonus.spd||0; player.maxHp -= old.bonus.hp||0; }
+  player.equip[equip.slot] = equip;
+  player.atk += equip.bonus.atk||0; player.def += equip.bonus.def||0;
+  player.spd += equip.bonus.spd||0; player.maxHp += equip.bonus.hp||0;
+  player.hp = Math.min(player.hp + (equip.bonus.hp||0), player.maxHp);
+}
+
+function checkLevelUp() {
+  while (player.xp >= player.xpNext) {
+    player.xp -= player.xpNext; player.level++;
+    player.xpNext = Math.floor(player.xpNext * 1.4);
+    player.maxHp += 25; player.hp = Math.min(player.hp + 40, player.maxHp);
+    player.atk += 4; player.def += 2;
+    addFloat(player.x, player.y - 30, '升级！Lv.' + player.level, '#ffd700');
+    addParticles(player.x, player.y, '#ffd700', 16);
+    if (player.level === 3) addFloat(player.x, player.y - 55, '解锁：旋风斩！', '#00e5ff');
+    if (player.level === 5) addFloat(player.x, player.y - 55, '解锁：闪电链！', '#ffeb3b');
+    if (player.level === 8) addFloat(player.x, player.y - 55, '解锁：流星雨！', '#ff5722');
+  }
+}
+
+// ═══════════════════════════════════════════
+//  主更新
+// ═══════════════════════════════════════════
+function update() {
+  if (state !== 'playing') return;
+  frameCount++;
+
+  // 波次计时
+  waveTimer++;
+  const waveDuration = 900 + wave * 90;
+  if (waveTimer > waveDuration) {
+    // 当前波次结束
+    if (wave >= levelWaveCount) {
+      // 关卡通过！
+      onLevelComplete();
+      return;
+    }
+    wave++;
+    waveTimer = 0; waveKills = 0;
+    const diff = getWaveDifficulty();
+    addFloat(W/2, H/2 - 60, '第 ' + wave + ' 波！', '#d4a855');
+    screenShake = 4;
+  }
+
+  // 生成敌人
+  spawnTimer++;
+  const diff = getWaveDifficulty();
+  if (spawnTimer >= diff.spawnRate && enemies.length < 50) {
+    spawnTimer = 0;
+    for (let i = 0; i < diff.perSpawn; i++) spawnEnemy();
+  }
+
+  // 玩家移动
+  let dx = joystick.dx, dy = joystick.dy;
+  if (keys['ArrowLeft'] || keys['a']) dx = -1;
+  if (keys['ArrowRight']|| keys['d']) dx = 1;
+  if (keys['ArrowUp']   || keys['w']) dy = -1;
+  if (keys['ArrowDown'] || keys['s']) dy = 1;
+  if (tapMove.active && Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
+    const tdx = tapMove.targetX - player.x, tdy = tapMove.targetY - player.y;
+    const tdist = Math.hypot(tdx, tdy);
+    if (tdist > 8) { dx = tdx/tdist; dy = tdy/tdist; } else { tapMove.active = false; }
+  }
+  const len = Math.sqrt(dx*dx+dy*dy);
+  if (len > 0) { dx/=len; dy/=len; }
+  player.vx = dx * player.spd; player.vy = dy * player.spd;
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x + player.vx));
+  player.y = Math.max(player.r, Math.min(H - player.r, player.y + player.vy));
+  if (len > 0.1) player.facing = Math.atan2(dy, dx);
+
+  // 攻击
+  attackTimer++;
+  if (attackTimer >= player.atkSpeed) { attackTimer = 0; autoAttack(); }
+
+  // 技能
+  if (player.level >= 3) {
+    skillTimers.whirlwind++;
+    if (skillTimers.whirlwind >= 90) { skillTimers.whirlwind = 0; whirlwindAttack(); }
+  }
+  if (player.level >= 5) {
+    skillTimers.lightning++;
+    if (skillTimers.lightning >= 150) { skillTimers.lightning = 0; lightningAttack(); }
+  }
+  if (player.level >= 8) {
+    skillTimers.meteor++;
+    if (skillTimers.meteor >= 210) { skillTimers.meteor = 0; meteorAttack(); }
+  }
+
+  // 子弹
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx; b.y += b.vy; b.life -= 0.012;
+    let hit = false;
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      if (Math.hypot(b.x-e.x, b.y-e.y) < b.r + e.r) {
+        const dmg = Math.max(1, b.dmg - Math.floor(e.def || 0));
+        e.hp -= dmg;
+        addFloat(e.x, e.y - e.r - 5, '-' + dmg, '#ff6b6b');
+        addParticles(b.x, b.y, '#d4a855', 5);
+        hit = true;
+        if (e.hp <= 0) killEnemy(j);
+        break;
+      }
+    }
+    if (hit || b.life <= 0 || b.x<0||b.x>W||b.y<0||b.y>H) bullets.splice(i, 1);
+  }
+
+  // 敌人移动 & 伤害
+  for (let e of enemies) {
+    const dx2 = player.x - e.x, dy2 = player.y - e.y;
+    const dist = Math.hypot(dx2, dy2);
+    if (dist > 0) { e.x += (dx2/dist)*e.spd; e.y += (dy2/dist)*e.spd; }
+    e.angle += 0.06;
+    if (dist < player.r + e.r && player.invincible <= 0) {
+      const dmg = Math.max(1, e.atk - player.def);
+      player.hp -= dmg;
+      player.invincible = 30; // 0.5秒无敌
+      addFloat(player.x, player.y - 30, '-' + dmg, '#c0392b');
+      addParticles(player.x, player.y, '#c0392b', 6);
+      screenShake = 4;
+      if (player.hp <= 0) { state = 'dead'; showDeath(); }
+    }
+  }
+  if (player.invincible > 0) player.invincible--;
+  if (screenShake > 0) screenShake--;
+
+  // 装备拾取
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i]; d.bobTimer += 0.07;
+    if (Math.hypot(player.x - d.x, player.y - d.y) < player.r + d.r + 8) {
+      applyEquip(d.equip);
+      addFloat(d.x, d.y - 20, '+' + d.equip.name + ' (' + d.equip.rarity + ')', d.equip.color);
+      addParticles(d.x, d.y, d.equip.color, 10);
+      drops.splice(i, 1);
+    }
+  }
+
+  // 粒子
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    if (p.type === 'lightning' || p.type === 'meteor') { p.life -= 0.05; }
+    else { p.x += p.vx; p.y += p.vy; p.vx *= 0.92; p.vy *= 0.92; p.life -= 0.04; }
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const f = floatingTexts[i]; f.y += f.vy; f.life -= 0.025;
+    if (f.life <= 0) floatingTexts.splice(i, 1);
+  }
+}
+
+// ═══════════════════════════════════════════
+//  绘制 - D&D风格
+// ═══════════════════════════════════════════
+
+// 绘制石质边框面板
+function drawDnDPanel(x, y, w, h, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha || 0.85;
+  // 外边框
+  ctx.fillStyle = '#1a1208';
+  roundRect(x, y, w, h, 6);
+  ctx.fill();
+  ctx.strokeStyle = '#5c4a2a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // 内边框
+  ctx.strokeStyle = '#3a2e1a';
+  ctx.lineWidth = 1;
+  roundRect(x + 3, y + 3, w - 6, h - 6, 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHPBar(x, y, w, h, cur, max, color) {
+  color = color || '#c0392b';
+  ctx.fillStyle = '#1a1208';
+  ctx.fillRect(x, y, w, h);
+  const ratio = Math.max(0, cur / max);
+  // 渐变血条
+  const grd = ctx.createLinearGradient(x, y, x + w * ratio, y);
+  grd.addColorStop(0, color);
+  grd.addColorStop(1, '#8b2020');
+  ctx.fillStyle = grd;
+  ctx.fillRect(x, y, w * ratio, h);
+  ctx.strokeStyle = '#5c4a2a';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x, y, w, h);
+}
+
+function drawBackground() {
+  const lv = LEVELS[currentLevel] || LEVELS[0];
+  ctx.fillStyle = lv.bg;
+  ctx.fillRect(0, 0, W, H);
+  // 石砖纹理
+  ctx.strokeStyle = 'rgba(92,74,42,0.08)';
+  ctx.lineWidth = 1;
+  const gridSize = 60;
+  const offX = (frameCount * 0.2) % gridSize;
+  const offY = (frameCount * 0.1) % gridSize;
+  for (let x = -offX; x < W + gridSize; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = -offY; y < H + gridSize; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // 随机暗角装饰
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  const vr = Math.max(W, H) * 0.7;
+  const cornerGrd = ctx.createRadialGradient(W/2, H/2, vr * 0.4, W/2, H/2, vr);
+  cornerGrd.addColorStop(0, 'transparent');
+  cornerGrd.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = cornerGrd;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawPlayer() {
+  const p = player;
+  if (p.invincible > 0 && Math.floor(p.invincible / 4) % 2 === 0) return;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+
+  // 光环
+  const grd = ctx.createRadialGradient(0, 0, 5, 0, 0, p.r + 10);
+  grd.addColorStop(0, 'rgba(212,168,85,0.25)');
+  grd.addColorStop(1, 'rgba(212,168,85,0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.arc(0, 0, p.r + 10, 0, Math.PI * 2); ctx.fill();
+
+  // 身体
+  ctx.fillStyle = '#3a2e1a';
+  ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#d4a855';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // 盔甲
+  if (p.equip.armor) {
+    const colors = ['#78909c','#4fc3f7','#ce93d8','#ffd700','#ff6b35'];
+    ctx.fillStyle = (colors[p.equip.armor.rarityIdx] || '#78909c') + '55';
+    ctx.beginPath(); ctx.arc(0, 0, p.r - 2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 头盔十字
+  ctx.strokeStyle = '#d4a855';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-6, -4); ctx.lineTo(6, -4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, 4); ctx.stroke();
+
+  // 眼睛
+  const ex = Math.cos(p.facing) * (p.r * 0.45);
+  const ey = Math.sin(p.facing) * (p.r * 0.45);
+  ctx.fillStyle = '#ffd700';
+  ctx.beginPath(); ctx.arc(ex, ey, 4, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#1a1208';
+  ctx.beginPath(); ctx.arc(ex + Math.cos(p.facing)*2, ey + Math.sin(p.facing)*2, 2, 0, Math.PI*2); ctx.fill();
+
+  // 武器
+  if (p.equip.weapon) {
+    ctx.strokeStyle = p.equip.weapon.color;
+    ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(p.facing)*p.r, Math.sin(p.facing)*p.r);
+    ctx.lineTo(Math.cos(p.facing)*(p.r+16), Math.sin(p.facing)*(p.r+16));
+    ctx.stroke();
+    // 剑尖发光
+    const tipX = Math.cos(p.facing)*(p.r+16), tipY = Math.sin(p.facing)*(p.r+16);
+    const tipGrd = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 8);
+    tipGrd.addColorStop(0, 'rgba(212,168,85,0.5)');
+    tipGrd.addColorStop(1, 'transparent');
+    ctx.fillStyle = tipGrd;
+    ctx.beginPath(); ctx.arc(tipX, tipY, 8, 0, Math.PI*2); ctx.fill();
+  }
+
+  ctx.restore();
+  // 血条
+  drawHPBar(p.x - 25, p.y - p.r - 14, 50, 7, p.hp, p.maxHp, '#c0392b');
+
+  // 旋风斩视觉
+  if (p.level >= 3) {
+    const angle = frameCount * 0.15;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(angle);
+    ctx.strokeStyle = 'rgba(212,168,85,0.2)'; ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      ctx.beginPath(); ctx.arc(0, 0, 50 + i * 15, a, a + 0.8); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawEnemy(e) {
+  ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle * 0.5);
+  ctx.fillStyle = e.color;
+  ctx.beginPath();
+  if (e.name.indexOf('史莱姆') >= 0) {
+    ctx.arc(0, 0, e.r, 0, Math.PI*2);
+  } else if (e.name === '骷髅兵' || e.name === '黑暗骑士') {
+    if (e.name === '黑暗骑士') {
+      for (let i = 0; i < 6; i++) {
+        const a = (i/6)*Math.PI*2 - Math.PI/6;
+        i === 0 ? ctx.moveTo(Math.cos(a)*e.r, Math.sin(a)*e.r) : ctx.lineTo(Math.cos(a)*e.r, Math.sin(a)*e.r);
+      }
+      ctx.closePath();
+    } else { ctx.rect(-e.r, -e.r, e.r*2, e.r*2); }
+  } else if (e.name === '火焰蝙蝠') {
+    ctx.moveTo(0, -e.r); ctx.lineTo(e.r, e.r); ctx.lineTo(-e.r, e.r); ctx.closePath();
+  } else if (e.name === '恶魔') {
+    for (let i = 0; i < 5; i++) {
+      const a = (i/5)*Math.PI*2 - Math.PI/2;
+      const a2 = ((i+0.5)/5)*Math.PI*2 - Math.PI/2;
+      if (i === 0) ctx.moveTo(Math.cos(a)*e.r, Math.sin(a)*e.r);
+      else ctx.lineTo(Math.cos(a)*e.r, Math.sin(a)*e.r);
+      ctx.lineTo(Math.cos(a2)*e.r*0.5, Math.sin(a2)*e.r*0.5);
+    }
+    ctx.closePath();
+  } else if (e.name === '远古巨龙') {
+    // 六边形
+    for (let i = 0; i < 6; i++) {
+      const a = (i/6)*Math.PI*2 - Math.PI/6;
+      i === 0 ? ctx.moveTo(Math.cos(a)*e.r, Math.sin(a)*e.r) : ctx.lineTo(Math.cos(a)*e.r, Math.sin(a)*e.r);
+    }
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(212,168,85,0.3)';
+  ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+  if (e.hp < e.maxHp) {
+    drawHPBar(e.x - e.r, e.y - e.r - 8, e.r*2, 4, e.hp, e.maxHp, '#c0392b');
+  }
+}
+
+function drawDrop(d) {
+  const bobY = Math.sin(d.bobTimer) * 4;
+  ctx.save(); ctx.translate(d.x, d.y + bobY);
+  const grd = ctx.createRadialGradient(0, 0, 2, 0, 0, d.r + 6);
+  grd.addColorStop(0, d.equip.color);
+  grd.addColorStop(1, 'transparent');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.arc(0, 0, d.r + 6, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = d.equip.color;
+  ctx.beginPath(); ctx.arc(0, 0, d.r, 0, Math.PI*2); ctx.fill();
+  ctx.font = d.r + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const icons = { weapon:'\u2694', armor:'\uD83D\uDEE1', ring:'\uD83D\uDC8D', boots:'\uD83D\uDC5F' };
+  ctx.fillText(icons[d.equip.slot], 0, 1);
+  ctx.restore();
+}
+
+function drawBullet(b) {
+  ctx.save(); ctx.globalAlpha = b.life;
+  const grd = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r + 4);
+  grd.addColorStop(0, '#fff');
+  grd.addColorStop(0.4, b.color || '#d4a855');
+  grd.addColorStop(1, 'transparent');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawHUD() {
+  const p = player;
+  const pad = 12;
+
+  // 顶部石质面板
+  drawDnDPanel(0, 0, W, 68, 0.9);
+
+  // 设置按钮（齿轮）
+  ctx.fillStyle = '#d4a855';
+  ctx.font = '18px serif'; ctx.textAlign = 'right';
+  ctx.fillText('\u2699', W - pad, 56);
+  settings._btnX = W - pad - 18; settings._btnY = 38; settings._btnW = 30; settings._btnH = 30;
+
+  // HP
+  ctx.fillStyle = '#d4a855';
+  ctx.font = 'bold 12px MedievalSharp, Microsoft YaHei';
+  ctx.textAlign = 'left';
+  ctx.fillText('\u2764 ' + Math.ceil(p.hp) + '/' + p.maxHp, pad, 18);
+  drawHPBar(pad, 22, 120, 8, p.hp, p.maxHp, '#c0392b');
+
+  // XP
+  ctx.fillStyle = '#d4a855';
+  ctx.fillText('\u2605 Lv.' + p.level, pad, 50);
+  drawHPBar(pad, 54, 120, 6, p.xp, p.xpNext, '#8b6914');
+
+  // 波次 & 分数
+  const lv = LEVELS[currentLevel];
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#d4a855';
+  ctx.font = 'bold 15px MedievalSharp, Microsoft YaHei';
+  ctx.fillText(lv.name + ' · 第' + wave + '/' + levelWaveCount + '波', W/2, 20);
+  ctx.fillStyle = '#8b7340';
+  ctx.font = '12px MedievalSharp, Microsoft YaHei';
+  ctx.fillText(score + ' 分  |  击杀 ' + totalKillsThisLevel, W/2, 38);
+
+  // 属性
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#c0392b';
+  ctx.font = '11px MedievalSharp, Microsoft YaHei';
+  ctx.fillText('\u2694' + p.atk + '  \uD83D\uDEE1' + p.def + '  \uD83D\uDCA8' + p.spd.toFixed(1), W - pad, 18);
+
+  // 技能栏
+  const skills = [];
+  if (p.level >= 3) skills.push({ name:'\uD83C\uDF2A', color:'#00e5ff', cd:90-skillTimers.whirlwind, max:90 });
+  if (p.level >= 5) skills.push({ name:'\u26A1', color:'#ffeb3b', cd:150-skillTimers.lightning, max:150 });
+  if (p.level >= 8) skills.push({ name:'\uD83C\uDF20', color:'#ff5722', cd:210-skillTimers.meteor, max:210 });
+  ctx.textAlign = 'left';
+  skills.forEach(function(sk, i) {
+    const sx = W/2 - skills.length * 20 + i * 40;
+    const sy = 48;
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = sk.color; ctx.font = '15px serif';
+    ctx.fillText(sk.name, sx, sy);
+    ctx.fillStyle = '#1a1208'; ctx.fillRect(sx, sy + 2, 30, 3);
+    ctx.fillStyle = sk.color; ctx.fillRect(sx, sy + 2, 30 * Math.max(0, sk.cd / sk.max), 3);
+  });
+  ctx.globalAlpha = 1;
+
+  // 装备栏 - 底部石质面板
+  const slotW = 38, slotPad = 6;
+  const totalW = EQUIP_SLOTS.length * (slotW + slotPad) - slotPad;
+  const startX = W/2 - totalW/2;
+  const slotY = H - slotW - 16;
+  drawDnDPanel(startX - 10, slotY - 10, totalW + 20, slotW + 20, 0.85);
+  const icons = { weapon:'\u2694', armor:'\uD83D\uDEE1', ring:'\uD83D\uDC8D', boots:'\uD83D\uDC5F' };
+  EQUIP_SLOTS.forEach(function(slot, i) {
+    const sx = startX + i * (slotW + slotPad);
+    const eq = p.equip[slot];
+    ctx.fillStyle = eq ? eq.color + '22' : '#1a120844';
+    ctx.strokeStyle = eq ? eq.color : '#5c4a2a';
+    ctx.lineWidth = 1.5;
+    roundRect(sx, slotY, slotW, slotW, 4);
+    ctx.fill(); ctx.stroke();
+    ctx.font = (slotW * 0.55) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = eq ? eq.color : '#5c4a2a';
+    ctx.fillText(icons[slot], sx + slotW/2, slotY + slotW/2);
+  });
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawJoystick() {
+  if (!settings.showJoystick) return;
+  const jb = getJoystickBase();
+  // 石质底盘
+  ctx.globalAlpha = 0.3;
+  ctx.strokeStyle = '#d4a855'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(jb.x, jb.y, joystick.baseR, 0, Math.PI*2); ctx.stroke();
+  ctx.fillStyle = 'rgba(26,18,8,0.4)';
+  ctx.beginPath(); ctx.arc(jb.x, jb.y, joystick.baseR, 0, Math.PI*2); ctx.fill();
+  if (joystick.active) {
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = '#d4a855';
+    ctx.beginPath(); ctx.arc(joystick.stickX, joystick.stickY, joystick.stickR, 0, Math.PI*2); ctx.fill();
+  } else {
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = '#d4a855';
+    ctx.beginPath(); ctx.arc(jb.x, jb.y, joystick.stickR, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawTapTarget() {
+  if (!tapMove.active || !settings.showTapTarget) return;
+  const pulse = Math.sin(frameCount * 0.1) * 4 + 12;
+  ctx.strokeStyle = 'rgba(212,168,85,0.5)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(tapMove.targetX, tapMove.targetY, pulse, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(tapMove.targetX - 6, tapMove.targetY); ctx.lineTo(tapMove.targetX + 6, tapMove.targetY);
+  ctx.moveTo(tapMove.targetX, tapMove.targetY - 6); ctx.lineTo(tapMove.targetX, tapMove.targetY + 6);
+  ctx.stroke();
+}
+
+function drawAttackRange() {
+  if (!settings.showRange || enemies.length === 0) return;
+  ctx.strokeStyle = 'rgba(212,168,85,0.08)';
+  ctx.lineWidth = 1; ctx.setLineDash([4, 8]);
+  ctx.beginPath(); ctx.arc(player.x, player.y, player.atkRange, 0, Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawSpecialEffects() {
+  for (const p of particles) {
+    if (p.type === 'lightning') {
+      ctx.globalAlpha = p.life; ctx.strokeStyle = '#ffeb3b'; ctx.lineWidth = 3;
+      ctx.shadowColor = '#ffeb3b'; ctx.shadowBlur = 10;
+      ctx.beginPath();
+      for (let i = 0; i < p.points.length; i++) {
+        const pt = p.points[i];
+        i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    } else if (p.type === 'meteor') {
+      ctx.globalAlpha = p.life * 0.6;
+      const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
+      grd.addColorStop(0, 'rgba(255,87,34,0.8)');
+      grd.addColorStop(0.5, 'rgba(255,152,0,0.3)');
+      grd.addColorStop(1, 'transparent');
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+// ═══════════════════════════════════════════
+//  主绘制
+// ═══════════════════════════════════════════
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  if (screenShake > 0) {
+    ctx.save();
+    ctx.translate((Math.random()-0.5)*screenShake*2, (Math.random()-0.5)*screenShake*2);
+  }
+  drawBackground();
+  if (state !== 'playing') { if (screenShake > 0) ctx.restore(); return; }
+  drawAttackRange();
+  drops.forEach(drawDrop);
+  bullets.forEach(drawBullet);
+  drawSpecialEffects();
+  enemies.forEach(drawEnemy);
+  drawPlayer();
+  // 普通粒子
+  for (const p of particles) {
+    if (p.type) continue;
+    ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // 浮动文字
+  for (const f of floatingTexts) {
+    ctx.globalAlpha = f.life; ctx.fillStyle = f.color;
+    ctx.font = 'bold 15px MedievalSharp, Microsoft YaHei';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    ctx.fillText(f.text, f.x, f.y);
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+  drawHUD();
+  drawTapTarget();
+  drawJoystick();
+
+  // 波次进度条
+  const waveDuration = 900 + wave * 90;
+  const prog = waveTimer / waveDuration;
+  ctx.fillStyle = '#8b6914';
+  ctx.fillRect(0, 0, W * prog, 3);
+
+  if (screenShake > 0) ctx.restore();
+}
+
+// 设置按钮点击
+canvas.addEventListener('click', function(e) {
+  if (state !== 'playing') return;
+  const rect = canvas.getBoundingClientRect();
+  const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+  if (settings._btnX !== undefined &&
+      cx >= settings._btnX && cx <= settings._btnX + settings._btnW &&
+      cy >= settings._btnY && cy <= settings._btnY + settings._btnH) {
+    toggleSettings();
+  }
+});
+
+// ═══════════════════════════════════════════
+//  游戏循环
+// ═══════════════════════════════════════════
+function loop() {
+  try { update(); draw(); } catch(err) { console.error('游戏出错:', err); }
+  requestAnimationFrame(loop);
+}
+
+// ═══════════════════════════════════════════
+//  游戏流程
+// ═══════════════════════════════════════════
+function startLevel(lvlIdx) {
+  currentLevel = lvlIdx;
+  levelWaveCount = LEVELS[lvlIdx].waves;
+  hideAllPanels();
+  state = 'playing';
+  score = 0; wave = 1; waveTimer = 0; waveKills = 0;
+  spawnTimer = 0; frameCount = 0; attackTimer = 0;
+  screenShake = 0; totalKillsThisLevel = 0;
+  skillTimers = { whirlwind:0, lightning:0, meteor:0 };
+  enemies = []; bullets = []; drops = []; particles = []; floatingTexts = [];
+  initPlayer();
+  // 关卡开始提示
+  setTimeout(function() {
+    addFloat(W/2, H/2 - 80, LEVELS[lvlIdx].name, '#d4a855');
+    addFloat(W/2, H/2 - 50, LEVELS[lvlIdx].desc, '#8b7340');
+  }, 300);
+}
+
+function onLevelComplete() {
+  state = 'complete';
+  // 计算星级
+  let stars = 1; // 通关=1星
+  if (player.hp > player.maxHp * 0.5) stars = 2; // 存活50%以上=2星
+  if (player.hp === player.maxHp) stars = 3; // 满血=3星
+  LEVELS[currentLevel].stars = Math.max(LEVELS[currentLevel].stars, stars);
+  LEVELS[currentLevel].cleared = true;
+  // 解锁下一关
+  if (currentLevel + 1 > highestUnlocked && currentLevel + 1 < LEVELS.length) {
+    highestUnlocked = currentLevel + 1;
+  }
+  saveProgress();
+
+  // 显示完成界面
+  hideAllPanels();
+  const lc = document.getElementById('levelComplete');
+  lc.style.display = 'flex';
+  const starStr = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  document.getElementById('rewardText').innerHTML =
+    LEVELS[currentLevel].name + ' 征服完成！<br>' +
+    '获得 ' + starStr + '<br>' +
+    '分数: ' + score + ' | 击杀: ' + totalKillsThisLevel + '<br>' +
+    '等级: Lv.' + player.level;
+
+  // 下一关按钮
+  const btnNext = document.getElementById('btnNextLevel');
+  if (currentLevel + 1 < LEVELS.length) {
+    btnNext.style.display = 'inline-block';
+    btnNext.textContent = '远征下一地';
+  } else {
+    btnNext.style.display = 'none';
+  }
+}
+
+function showDeath() {
+  const ds = document.getElementById('deathScreen');
+  ds.style.display = 'flex';
+  document.getElementById('deathScore').textContent =
+    '得分: ' + score + ' | 坚持到第 ' + wave + '/' + levelWaveCount + ' 波 | Lv.' + player.level;
+}
+
+// ═══════════════════════════════════════════
+//  按钮事件
+// ═══════════════════════════════════════════
+document.getElementById('btnStart').addEventListener('click', showLevelSelect);
+document.getElementById('btnRetry').addEventListener('click', function() { startLevel(currentLevel); });
+document.getElementById('btnDeathMenu').addEventListener('click', showLevelSelect);
+document.getElementById('backToMenu').addEventListener('click', function() {
+  hideAllPanels();
+  document.getElementById('mainMenu').style.display = 'flex';
+  state = 'menu';
+});
+document.getElementById('btnNextLevel').addEventListener('click', function() {
+  if (currentLevel + 1 < LEVELS.length) startLevel(currentLevel + 1);
+});
+document.getElementById('btnLevelMenu').addEventListener('click', showLevelSelect);
+
+loop();
+</script>
+</body>
+</html>
